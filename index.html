@@ -154,6 +154,16 @@ input::placeholder{color:#757575}
  #hint{height:3.6em}.entry button{padding:0 1.2em}
  #end{margin:0 auto;width:90%;font-size:1em;text-wrap:balance}
 }
+
+/* Фоновое движение. */
+.scene{translate:var(--scene-x,0px) var(--scene-y,0px)}
+.flurry{transform:translate(var(--snow-x,0px),var(--snow-y,0px)) scale(1.05)}
+.cursor-snow{position:fixed;inset:0;width:100%;height:100%;z-index:3;pointer-events:none}
+@media (prefers-reduced-motion:reduce),(pointer:coarse){
+ .cursor-snow{display:none}
+ .scene{translate:none}
+ .flurry{transform:none}
+}
 </style>
 </head>
 <body>
@@ -560,6 +570,108 @@ form.onsubmit = event => {
   get('end').hidden = !done;
   (done ? heading : input).focus({preventScroll:true});
 };
+</script>
+
+<script>
+(() => {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const fine = matchMedia('(pointer: fine)');
+  const canvas = document.createElement('canvas');
+  canvas.className = 'cursor-snow';
+  canvas.setAttribute('aria-hidden', 'true');
+  document.body.append(canvas);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const root = document.documentElement;
+  let width = 0, height = 0, frame = 0, last = 0;
+  let targetX = 0, targetY = 0, x = 0, y = 0, previous = null;
+  let flakes = [];
+  const enabled = () => !reduced.matches && fine.matches && !document.hidden;
+  function resize() {
+    width = innerWidth;
+    height = innerHeight;
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function emit(px, py) {
+    flakes.push({
+      x: px, y: py, vx: (Math.random() - .5) * 55,
+      vy: -12 - Math.random() * 35, life: .55 + Math.random() * .55,
+      age: 0, radius: 1.2 + Math.random() * 2.4
+    });
+  }
+  function draw(now) {
+    frame = 0;
+    if (!enabled()) return;
+    const dt = Math.min((now - (last || now)) / 1000, .04);
+    last = now;
+    x += (targetX - x) * (1 - Math.exp(-dt * 5));
+    y += (targetY - y) * (1 - Math.exp(-dt * 5));
+    root.style.setProperty('--scene-x', (x * 9).toFixed(2) + 'px');
+    root.style.setProperty('--scene-y', (y * 6).toFixed(2) + 'px');
+    root.style.setProperty('--snow-x', (-x * 5).toFixed(2) + 'px');
+    root.style.setProperty('--snow-y', (-y * 4).toFixed(2) + 'px');
+    ctx.clearRect(0, 0, width, height);
+    flakes = flakes.filter(f => (f.age += dt) < f.life);
+    for (const f of flakes) {
+      f.x += f.vx * dt;
+      f.y += f.vy * dt;
+      f.vy += 48 * dt;
+      const alpha = (1 - f.age / f.life) * .8;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.radius, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,' + alpha + ')';
+      ctx.shadowColor = 'rgba(83,131,175,' + (alpha * .7) + ')';
+      ctx.shadowBlur = 4;
+      ctx.fill();
+    }
+    ctx.shadowBlur = 0;
+    if (flakes.length || Math.abs(targetX - x) + Math.abs(targetY - y) > .002) {
+      frame = requestAnimationFrame(draw);
+    } else last = 0;
+  }
+  function wake() {
+    if (!frame && enabled()) frame = requestAnimationFrame(draw);
+  }
+  function move(e) {
+    if (!enabled() || e.pointerType === 'touch') return;
+    targetX = (e.clientX / width - .5) * 2;
+    targetY = (e.clientY / height - .5) * 2;
+    if (previous) {
+      const dx = e.clientX - previous.x, dy = e.clientY - previous.y;
+      const count = Math.min(7, Math.floor(Math.hypot(dx, dy) / 9));
+      for (let i = 1; i <= count; i++) {
+        emit(previous.x + dx * i / count, previous.y + dy * i / count);
+      }
+    }
+    previous = {x: e.clientX, y: e.clientY};
+    wake();
+  }
+  function reset() {
+    cancelAnimationFrame(frame);
+    frame = last = 0;
+    previous = null;
+    flakes = [];
+    targetX = targetY = x = y = 0;
+    ctx.clearRect(0, 0, width, height);
+    for (const key of ['--scene-x','--scene-y','--snow-x','--snow-y']) {
+      root.style.removeProperty(key);
+    }
+  }
+  addEventListener('pointermove', move, {passive:true});
+  document.documentElement.addEventListener('pointerleave', () => {
+    previous = null;
+    targetX = targetY = 0;
+    wake();
+  });
+  addEventListener('resize', resize, {passive:true});
+  reduced.addEventListener('change', reset);
+  fine.addEventListener('change', reset);
+  document.addEventListener('visibilitychange', reset);
+  resize();
+})();
 </script>
 </body>
 </html>
