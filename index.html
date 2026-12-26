@@ -133,8 +133,8 @@ main{min-height:100svh;display:flex;flex-direction:column;justify-content:center
 h1{font-size:clamp(26px,calc(2.14 * var(--unit)),52px);line-height:1.2;font-weight:610;letter-spacing:-.023em;margin:3.1vh auto 3.8vh;outline:none}
 h1{height:2.4em;display:grid;align-content:center}
 .entry{display:flex;justify-content:center;gap:1em;font-size:1.02em;align-items:stretch}
-form{padding:.36em;background:#fff;border:1px solid var(--edge);gap:0;box-shadow:0 3px 8px #00000004}
-input{width:18em;min-width:0;background:none;border:0;outline:0;padding:0 1.25em;letter-spacing:-.025em;font-weight:430}
+form{width:24em;min-height:4em;padding:.36em;background:#fff;border:1px solid var(--edge);gap:0;box-shadow:0 3px 8px #00000004;cursor:text}
+input{flex:1;align-self:stretch;width:0;min-width:0;cursor:text;background:none;border:0;outline:0;padding:0 1.25em;letter-spacing:-.025em;font-weight:430}
 input::placeholder{color:#757575}
 .entry button{height:3.28em;padding:0 1.65em;letter-spacing:-.015em;gap:.8em}
 #hint{height:auto;border:1.3px solid #252525;padding:0 1.55em;gap:.55em}
@@ -150,7 +150,7 @@ input::placeholder{color:#757575}
 @media(max-width:770px){
  main{padding:5vh 0 2vh}
  .scene{margin:0 auto 5vh;width:100%}h1{font-size:4.7vw;margin:0 auto 5vh}
- .entry{flex-direction:column;align-items:center}form{width:min(94%,440px);justify-content:space-between}input{width:100%}
+ .entry{flex-direction:column;align-items:center}form{width:min(94%,440px);justify-content:space-between}input{width:0}
  #hint{height:3.6em}.entry button{padding:0 1.2em}
  #end{margin:0 auto;width:90%;font-size:1em;text-wrap:balance}
 }
@@ -536,6 +536,7 @@ function showHint(open) {
   get('note').textContent = open ? questions[step].hint : '';
 }
 hint.onclick = () => showHint(hint.getAttribute('aria-expanded') !== 'true');
+form.addEventListener('click', event => { if (!event.target.closest('button, input')) input.focus(); });
 input.oninput = () => { get('error').textContent = ''; };
 form.onsubmit = event => {
   event.preventDefault();
