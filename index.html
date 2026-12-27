@@ -157,7 +157,7 @@ input::placeholder{color:#757575}
 
 /* След курсора. */
 .cursor-snow{position:fixed;inset:0;width:100%;height:100%;z-index:3;pointer-events:none}
-@media (prefers-reduced-motion:reduce),(pointer:coarse){
+@media (pointer:coarse){
  .cursor-snow{display:none}
 }
 </style>
@@ -570,7 +570,6 @@ form.onsubmit = event => {
 
 <script>
 (() => {
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const fine = matchMedia('(pointer: fine)');
   const canvas = document.createElement('canvas');
   canvas.className = 'cursor-snow';
@@ -578,11 +577,9 @@ form.onsubmit = event => {
   document.body.append(canvas);
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-
-  let width = 0, height = 0, frame = 0, last = 0;
-  let previous = null;
-  let flakes = [];
-  const enabled = () => !reduced.matches && fine.matches && !document.hidden;
+  const points = [];
+  const limit = 32, spacing = 5;
+  let width = 0, height = 0, frame = 0, pointer = null;
   function resize() {
     width = innerWidth;
     height = innerHeight;
@@ -590,70 +587,56 @@ form.onsubmit = event => {
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    schedule();
   }
-  function emit(px, py) {
-    flakes.push({
-      x: px, y: py, vx: (Math.random() - .5) * 55,
-      vy: -12 - Math.random() * 35, life: .55 + Math.random() * .55,
-      age: 0, radius: 1.8 + Math.random() * 3.2
-    });
-  }
-  function draw(now) {
+  function draw() {
     frame = 0;
-    if (!enabled()) return;
-    const dt = Math.min((now - (last || now)) / 1000, .04);
-    last = now;
     ctx.clearRect(0, 0, width, height);
-    flakes = flakes.filter(f => (f.age += dt) < f.life);
-    for (const f of flakes) {
-      f.x += f.vx * dt;
-      f.y += f.vy * dt;
-      f.vy += 48 * dt;
-      const alpha = (1 - f.age / f.life) * .8;
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i];
+      const strength = (i + 1) / points.length;
       ctx.beginPath();
-      ctx.arc(f.x, f.y, f.radius, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(157,199,230,' + alpha + ')';
-      ctx.shadowColor = 'rgba(83,131,175,' + (alpha * .9) + ')';
-      ctx.shadowBlur = 4;
+      ctx.arc(p.x, p.y, 1 + strength * 2.8, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,' + (.3 + .7 * strength) + ')';
+      ctx.shadowColor = 'rgba(90,90,90,' + (.16 + .14 * strength) + ')';
+      ctx.shadowBlur = 3;
       ctx.fill();
     }
     ctx.shadowBlur = 0;
-    if (flakes.length) {
-      frame = requestAnimationFrame(draw);
-    } else last = 0;
   }
-  function wake() {
-    if (!frame && enabled()) frame = requestAnimationFrame(draw);
+  function schedule() {
+    if (!frame) frame = requestAnimationFrame(draw);
   }
   function move(e) {
-    if (!enabled() || e.pointerType === 'touch') return;
-    if (previous) {
-      const dx = e.clientX - previous.x, dy = e.clientY - previous.y;
-      const count = Math.min(7, Math.floor(Math.hypot(dx, dy) / 6));
-      for (let i = 1; i <= count; i++) {
-        emit(previous.x + dx * i / count, previous.y + dy * i / count);
+    if (!fine.matches || e.pointerType === 'touch') return;
+    const next = {x:e.clientX, y:e.clientY};
+    if (!pointer) {
+      points.push(next);
+      pointer = next;
+    } else {
+      const dx = next.x - pointer.x, dy = next.y - pointer.y;
+      const distance = Math.hypot(dx, dy);
+      const steps = Math.min(limit, Math.floor(distance / spacing));
+      if (steps) {
+        for (let i = 1; i <= steps; i++) {
+          points.push({x:pointer.x + dx * i / steps, y:pointer.y + dy * i / steps});
+        }
+        pointer = next;
+        if (points.length > limit) points.splice(0, points.length - limit);
       }
     }
-    previous = {x: e.clientX, y: e.clientY};
-    wake();
+    schedule();
   }
-  function reset() {
-    cancelAnimationFrame(frame);
-    frame = last = 0;
-    previous = null;
-    flakes = [];
-    ctx.clearRect(0, 0, width, height);
-
+  function clear() {
+    pointer = null;
+    points.length = 0;
+    schedule();
   }
   addEventListener('pointermove', move, {passive:true});
-  document.documentElement.addEventListener('pointerleave', () => {
-    previous = null;
-    wake();
-  });
+  document.documentElement.addEventListener('pointerleave', clear);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) clear(); });
+  fine.addEventListener('change', clear);
   addEventListener('resize', resize, {passive:true});
-  reduced.addEventListener('change', reset);
-  fine.addEventListener('change', reset);
-  document.addEventListener('visibilitychange', reset);
   resize();
 })();
 </script>
